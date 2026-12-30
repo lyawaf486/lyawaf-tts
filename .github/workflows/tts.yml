@@ -1,0 +1,41 @@
+name: tts
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'section ids, comma separated (empty = all)'
+        default: '09'
+      rate:
+        default: '-15%'
+      voice:
+        default: 'ar-SA-ZariyahNeural'
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - name: decrypt text
+        run: openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in book.json.enc -out book.json -pass env:BOOK_PASS
+        env:
+          BOOK_PASS: ${{ secrets.BOOK_PASS }}
+      - run: python synth.py
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ secrets.AZURE_SPEECH_REGION }}
+          ONLY: ${{ inputs.only }}
+          RATE: ${{ inputs.rate }}
+          VOICE: ${{ inputs.voice }}
+      - name: encrypt audio
+        run: |
+          rm -f book.json
+          tar -cf audio.tar out
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in audio.tar -out audio.tar.enc -pass env:BOOK_PASS
+          rm -rf out audio.tar
+        env:
+          BOOK_PASS: ${{ secrets.BOOK_PASS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio
+          path: audio.tar.enc
+          retention-days: 1
